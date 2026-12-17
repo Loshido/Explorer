@@ -33,13 +33,17 @@ pub fn security_headers(mut response: Response) -> Response {
         header::REFERRER_POLICY,
         HeaderValue::from_static("no-referrer"),
     );
-    headers.insert(
-        header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static(
-            "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; \
-             connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-        ),
-    );
+    // Only set the app CSP if the handler didn't set a stricter one (e.g.
+    // `sandbox` on user-served HTML/SVG files). insert() would clobber it.
+    if !headers.contains_key(header::CONTENT_SECURITY_POLICY) {
+        headers.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(
+                "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; \
+                 connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            ),
+        );
+    }
     headers.insert(
         "permissions-policy",
         HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
@@ -327,6 +331,7 @@ pub async fn serve_path(
     let mime = mime_guess::from_path(&canonical)
         .first_or_octet_stream()
         .to_string();
+    let kind = classify(&canonical);
 
     let file = match fs::File::open(&canonical).await {
         Ok(f) => f,
@@ -335,35 +340,65 @@ pub async fn serve_path(
     let stream = ReaderStream::new(file);
     let body = axum::body::Body::from_stream(stream);
 
-    Response::builder()
+    let mut builder = Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, mime)
-        .header(
-            header::CONTENT_DISPOSITION,
-            // attachment for anything that isn't safe to render inline;
-            // inline for common media/text so the browser can display them.
-            if is_inline_safe(&canonical) {
-                "inline"
-            } else {
-                "attachment"
-            },
-        )
+        .header(header::CONTENT_DISPOSITION, kind.disposition());
+
+    // HTML and SVG can carry scripts. Serve them inline but sandboxed:
+    // `CSP: sandbox allow-scripts` runs their scripts in an OPAQUE origin —
+    // no cookie access (plus the cookie is HttpOnly), no API reads (CORS),
+    // and, crucially, no `allow-same-origin`, so the file can never strip
+    // the sandbox and execute in the app's real origin. Never add
+    // `allow-same-origin` here: that combo lets the document escape the
+    // sandbox entirely.
+    if kind == ServeKind::SandboxedHtml {
+        builder = builder.header(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("sandbox allow-scripts"),
+        );
+    }
+
+    builder
         .body(body)
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
 }
 
-fn is_inline_safe(path: &std::path::Path) -> bool {
+enum ServeKind {
+    /// Render in the browser as-is (text, images except SVG, media, PDF).
+    Inline,
+    /// HTML/SVG: render inline but under `CSP: sandbox` (no scripts, opaque origin).
+    SandboxedHtml,
+    /// Anything else (binaries, archives, unknown): force a download.
+    Download,
+}
+
+impl ServeKind {
+    fn disposition(&self) -> &'static str {
+        match self {
+            Self::Inline | Self::SandboxedHtml => "inline",
+            Self::Download => "attachment",
+        }
+    }
+}
+
+impl PartialEq for ServeKind {
+    fn eq(&self, other: &Self) -> bool {
+        std::mem::discriminant(self) == std::mem::discriminant(other)
+    }
+}
+
+fn classify(path: &std::path::Path) -> ServeKind {
     let Some(m) = mime_guess::from_path(path).first() else {
-        return false;
+        return ServeKind::Download;
     };
     match (m.type_(), m.subtype()) {
-        // Never render HTML or SVG inline: they can execute script in the
-        // app's origin. Everything else textual is fine (plain text, css…).
-        (mime::TEXT, sub) => sub != mime::HTML,
-        // SVG can contain scripts too.
-        (mime::IMAGE, sub) => sub != mime::SVG,
-        (mime::AUDIO, _) | (mime::VIDEO, _) => true,
-        (mime::APPLICATION, mime::PDF) => true,
-        _ => false,
+        (mime::TEXT, mime::HTML) => ServeKind::SandboxedHtml,
+        (mime::IMAGE, mime::SVG) => ServeKind::SandboxedHtml,
+        (mime::TEXT, _) | (mime::IMAGE, _) | (mime::AUDIO, _) | (mime::VIDEO, _) => {
+            ServeKind::Inline
+        }
+        (mime::APPLICATION, mime::PDF) => ServeKind::Inline,
+        _ => ServeKind::Download,
     }
 }

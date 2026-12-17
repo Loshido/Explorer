@@ -55,6 +55,11 @@ RUN forge docker prepare --recipe-path recipe.json
 # ---- builder ---------------------------------------------------------------
 FROM forge AS builder
 WORKDIR /app
+# ring (via jsonwebtoken) compiles C for the musl target and probes for
+# `<arch>-linux-musl-gcc`; the rust image only ships the glibc host gcc.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends musl-tools \
+ && rm -rf /var/lib/apt/lists/*
 # The target's standard library, for the toolchain of the Forge backend.
 ARG FORGE_TOOLCHAIN
 RUN rustup target add --toolchain "$FORGE_TOOLCHAIN" "$(uname -m)-unknown-linux-musl"
@@ -72,10 +77,18 @@ RUN --mount=type=cache,id=forge-store,target=/root/.forge/store \
     forge build --release --locked --target "$(uname -m)-unknown-linux-musl" --bin explorer \
  && mkdir -p /out && cp target/$(uname -m)-unknown-linux-musl/release/explorer /out/explorer
 
+# ---- web ---------------------------------------------------------------------
+FROM oven/bun:alpine AS web
+WORKDIR /web
+COPY web .
+RUN bun i && bun run build
+
 # ---- runtime -----------------------------------------------------------------
 FROM scratch AS runtime
+WORKDIR /explorer
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=builder /out/explorer /usr/local/bin/explorer
+COPY --from=web /dist /explorer/dist
 USER 65534:65534
 EXPOSE 80
 ENTRYPOINT ["/usr/local/bin/explorer"]
