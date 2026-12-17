@@ -1,29 +1,72 @@
 @import "tailwindcss";
 
 @theme {
-    --color-yell: #c2fe0c;
+	--color-yell: #c2fe0c;
+	--font-mono: "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
 }
 
-@layer {
-    .grid-rows-16 {
-        grid-template-rows: repeat(16, minmax(0, 1fr));
-    }
+html {
+	color-scheme: light;
+	/* Prevent iOS auto-zoom on inputs (needs >=16px font) and rubber-banding. */
+	-webkit-text-size-adjust: 100%;
+	overscroll-behavior-y: none;
 }
 
-.error{
-    --inherit-color: red;
-    --inherit-bg: inherit;
-    animation: blink 1s ease-in-out;
-}
-.success{
-    --inherit-color: #c2fe0c;
-    --inherit-bg: #fff;
-    animation: blink 1s ease-in-out;
+body {
+	font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+	-webkit-font-smoothing: antialiased;
+	/* No gray flash on tap links/buttons in mobile Safari/Chrome. */
+	-webkit-tap-highlight-color: transparent;
 }
 
-@keyframes blink {
-    30% { 
-        color: var(--inherit-color);
-        background-color: var(--inherit-bg);
-    }
+/* iOS Safari zooms into any input whose font-size is < 16px; keep search
+   inputs at 16px on touch layouts (the class is applied on < sm). */
+@media (max-width: 639px) {
+	input[type="search"] {
+		font-size: 16px;
+	}
+}
+
+/* Login input feedback */
+@keyframes shake {
+	20%, 60% { transform: translateX(-6px); }
+	40%, 80% { transform: translateX(6px); }
+}
+@keyframes pop {
+	40% { transform: scale(1.04); }
+}
+.input-error {
+	animation: shake 0.4s ease-in-out;
+	color: #b91c1c;
+}
+.input-success {
+	animation: pop 0.4s ease-in-out;
+	color: #4d7c0f;
+}
+
+/* Skeleton shimmer while loading a directory */
+@keyframes shimmer {
+	0% { opacity: 0.45; }
+	50% { opacity: 1; }
+	100% { opacity: 0.45; }
+}
+.skeleton {
+	animation: shimmer 1.2s ease-in-out infinite;
+}
+
+/* Row entrance */
+@keyframes row-in {
+	from { opacity: 0; transform: translateY(4px); }
+	to { opacity: 1; transform: none; }
+}
+.row-in {
+	animation: row-in 0.18s ease-out both;
+}
+
+/* Respect users who prefer less motion */
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after {
+		animation-duration: 0.01ms !important;
+		transition-duration: 0.01ms !important;
+	}
 }

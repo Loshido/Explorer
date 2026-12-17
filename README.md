@@ -1,52 +1,67 @@
 # A self hosted web server that imitates FTP
 
-It allows you to access your files from your phone or any device anywhere.
-Originally built to enhance the FTP experience & provide a lightweight software (14mb) to access a distant computer (my home server).
+Access your files from your phone or any device, anywhere. A lightweight
+(~few MB) Rust binary serving a small web UI over your data directory.
+
+Built with **axum** (async Rust web framework) and hardened against the
+common web exploits: path traversal, auth bypass, session forgery, brute force
+and header-based attacks.
 
 ## Env variables
 
 | Variable | Default | What? |
 | --- | --- | --- |
-| `ROCKET_ADDRESS` | `0.0.0.0` | interface binding |
-| `ROCKET_PORT` | `80` | port binding |
-| `JWT_SECRET` | ... | JWT signing secret |
-| `AUTH_VERSION` | `1` | changing version allows to invalidate tokens |
-| `PASS_FILE` | `./pass` | Where the password are located |
-| `COOKIE_DOMAIN` | `localhost` | Domain of the app |
-| `COOKIE_SECURE` | `no` | Whether the app is under TLS (yes/no) |
-| `EXPLORER_DATA` | `./data` | Where is the data located |
-
->Be aware that in most use cases this app should be containerized, 
-> and you may not need to change `EXPLORER_DATA` variable.
-
-> Note that this app uses Rocket.rs (web framework for rust),
-> the app inherit its environment variables
+| `JWT_SECRET` | **required** | HS256 signing secret (e.g. `openssl rand -hex 32`) |
+| `HOST` | `0.0.0.0` | interface binding |
+| `PORT` | `80` | port binding |
+| `AUTH_VERSION` | `1` | bump to invalidate all existing tokens |
+| `PASS_FILE` | `./pass` | file containing the access keys |
+| `COOKIE_DOMAIN` | _(unset)_ | `Domain` attribute of the session cookie |
+| `COOKIE_SECURE` | `no` | `yes` to add the `Secure` attribute (use behind TLS) |
+| `EXPLORER_DATA` | `./data` | root directory that is served |
+| `LOGIN_BURST` | `3` | base burst for the login rate limiter (limit = 10x per minute) |
 
 ### PASS_FILE's file syntax
 
-The file must follow this pattern
+One key per line, 17 characters each including separators:
 
 ```
-xxxxx-xxxxx-xxxxx
-xxxxx-xxxxx-xxxxx
 xxxxx-xxxxx-xxxxx
 xxxxx-xxxxx-xxxxx
 ...
 ```
-one key per line, 17 characters each including separators.
+
+## Build & run
+
+```sh
+# frontend (outputs to ./dist)
+cd web && bun install && bun run build && cd ..
+
+# backend
+cargo run --release
+# or: HOST=127.0.0.1 PORT=8080 JWT_SECRET=$(openssl rand -hex 32) cargo run --release
+```
 
 ## Docker
 
-`docker build -t explorer .`\
-`docker run -d -p 80:80 -e JWT_SECRET=??? -v ./data/???:/app/data -v ./pass:/app/pass --name explorer ghcr.io/loshido/explorer:latest`
+```sh
+docker build -t ghcr.io/loshido/explorer .
+docker run -d -p 80:80 \
+  -e JWT_SECRET=??? \
+  -v ./data:/app/data:ro \
+  -v ./pass:/app/pass:ro \
+  --name explorer ghcr.io/loshido/:latest
+```
 
-## In production
+> Mount the data read-only (`:ro`) — the app only ever reads from it.
+> Put the container behind a TLS-terminating reverse proxy and set
+> `COOKIE_SECURE=yes`.
 
-![memory](./img/1week-wss.png)
-![cpu](./img/1week-cpu.png)
-After 1 week of daily use, the pod's memory does not exceed 5mb and its CPU usage cannot be lower.
+## API
 
-## Visuals
-![login](./img/login.png)
-![folder](./img/folder.png)
-![not found](./img/404.png)
+| Route | Auth | Description |
+| --- | --- | --- |
+| `POST /login` | no | body = raw 17-char key; sets session cookie |
+| `GET\|POST /logout` | no | clears the session cookie |
+| `GET /_payload/{path}` | yes (unless `public/...`) | JSON directory listing |
+| `GET /{path}` | yes (unless `public/...`) | serves a file, the folder UI for a dir, login page if unauthenticated, 404 page if missing |

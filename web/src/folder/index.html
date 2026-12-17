@@ -1,28 +1,40 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Explorer</title>
-    <link rel="stylesheet" href="/global.css">
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+	<meta name="referrer" content="no-referrer">
+	<meta name="theme-color" content="#c2fe0c">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="mobile-web-app-capable" content="yes">
+	<title>Explorer</title>
+	<link rel="stylesheet" href="/global.css">
 </head>
-<body class="h-dvh w-dvw flex flex-col">
-    <header class="w-full h-fit px-4 md:px-16 lg:px-48 py-3 
-        bg-yell flex gap-4 flex-row items-center">
-            <a href="/" class="p-0.5 w-fit hover:bg-black cursor-pointer transition-colors group">
-                <svg width="24" height="24" fill="none" viewBox="0 0 24 24" stroke-width="2" 
-                stroke-linecap="round" stroke-linejoin="round" 
-                class="stroke-black group-hover:stroke-yell transition-colors" >
-                    <rect width="18" height="18" x="3" y="3" rx="2"/>
-                    <line x1="9" x2="15" y1="15" y2="9"/>
-                </svg>
-            </a>
-    </header>
-    <main class="w-full sm:grid grid-flow-col
-        lg:grid-cols-5 lg:px-32 lg:py-8
-        md:grid-cols-4 md:px-16 
-        flex flex-col grid-cols-2 grid-rows-16 p-4">
-    </main>
-    <script type="module" src="/folder/handle.ts"></script>
+<body class="h-dvh w-full flex flex-col bg-white text-black overflow-x-hidden">
+	<header class="w-full shrink-0 px-4 md:px-10 py-3 bg-yell flex items-center gap-2 sm:gap-3 flex-wrap"
+		style="padding-top: max(0.75rem, env(safe-area-inset-top)); padding-left: max(1rem, env(safe-area-inset-left)); padding-right: max(1rem, env(safe-area-inset-right));">
+		<a href="/" aria-label="Home"
+			class="p-1.5 -m-1 rounded-md hover:bg-black/10 active:bg-black/20 focus-visible:outline-2 focus-visible:outline-black transition-colors shrink-0">
+			<svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke-width="2"
+				stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" aria-hidden="true">
+				<rect width="18" height="18" x="3" y="3" rx="2"/>
+				<line x1="9" x2="15" y1="15" y2="9"/>
+			</svg>
+		</a>
+		<nav id="breadcrumb" aria-label="Breadcrumb"
+			class="flex items-center gap-1 text-sm font-medium min-w-0 flex-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"></nav>
+		<button id="logout" type="button"
+			class="shrink-0 px-3 py-2 text-sm font-semibold rounded-md hover:bg-black hover:text-yell active:bg-black active:text-yell transition-colors">
+			Log out
+		</button>
+		<input id="filter" type="search" placeholder="Filter…" aria-label="Filter files"
+			class="w-full sm:w-40 order-last sm:order-none px-2.5 py-2 sm:py-1.5 text-base sm:text-sm rounded-md bg-black/10 placeholder-black/50 outline-none focus:bg-white focus:ring-2 focus:ring-black/60 transition">
+	</header>
+	<main id="list" class="w-full flex-1 overflow-y-auto px-3 sm:px-6 md:px-10 py-3 md:py-6 max-w-5xl mx-auto"
+		style="padding-bottom: max(1rem, env(safe-area-inset-bottom));">
+		<div id="status" class="text-sm text-black/50 px-1 py-2" role="status"></div>
+		<div id="rows" class="flex flex-col gap-0.5"></div>
+	</main>
+	<script type="module" src="/folder/handle.ts"></script>
 </body>
 </html>

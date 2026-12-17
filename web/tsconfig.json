@@ -6,9 +6,10 @@
 		"allowSyntheticDefaultImports": true,
 		"esModuleInterop": true,
 		"moduleResolution": "bundler",
-		"jsx": "preserve",
-		"jsxImportSource": "ripple",
+		"strict": true,
 		"noEmit": true,
-		"isolatedModules": true
-	}
+		"isolatedModules": true,
+		"skipLibCheck": true
+	},
+	"include": ["src"]
 }

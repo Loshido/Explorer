@@ -1,10 +1,28 @@
 [package]
 name = "explorer"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
+description = "A self hosted web server that imitates FTP"
 
 [dependencies]
-jsonwebtoken = "9.3.1"
-rocket = { version = "0.5.1", features = ["json"] }
-serde = { version = "1.0.217", features = ["derive"] }
-time = "0.3.43"
+axum = "0.8"
+axum-extra = { version = "0.10", features = ["cookie"] }
+jsonwebtoken = "9"
+mime_guess = "2"
+mime = "0.3"
+rand = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+subtle = "2"
+time = "0.3"
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tower-http = { version = "0.6", features = ["fs", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

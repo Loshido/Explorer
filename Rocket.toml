@@ -1,9 +1,0 @@
-[default]
-address = "0.0.0.0"
-limits = { json = "1 KiB" }
-
-[debug]
-port = 8000
-
-[release]
-port = 80

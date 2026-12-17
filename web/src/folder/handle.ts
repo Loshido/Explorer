@@ -1,95 +1,112 @@
-const main = document.querySelector('main') as HTMLElement | null
-const header = document.querySelector('header') as HTMLElement | null
-if(!main) throw new Error("Mauvaise page")
-if(!header) throw new Error("Mauvaise page")
+import { buildRow, pathSegments, type Entry, type Payload } from '../shared';
 
-function path(nom: string, href: string) {
-    const a = document.createElement('a')
-    a.className = "py-1 px-2 hover:bg-black/15"
-    a.innerText = nom
-    a.href = href
+const breadcrumb = document.getElementById('breadcrumb')!;
+const rows = document.getElementById('rows')!;
+const status = document.getElementById('status')!;
+const filter = document.getElementById('filter') as HTMLInputElement | null;
+const logoutBtn = document.getElementById('logout');
 
-    if(header.children.length === 1) {
-        header.appendChild(a)
-    } else {
-        header.append(
-            '/',
-            a
-        )
-    }
-}
-function file(nom: string, href: string) {
-    const a = document.createElement('a')
-    a.href = href;
-    a.className = "flex gap-1 py-2 px-2.5 hover:bg-black/10"
-    a.innerHTML = `
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" 
-            stroke="currentColor" stroke-width="2" stroke-linecap="round" 
-            stroke-linejoin="round">
-            <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
-            <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
-        </svg>
-        <p>
-            ${ nom }
-        </p>
-    `
+if (!breadcrumb || !rows || !status) throw new Error('Missing layout elements');
 
-    main.appendChild(a)
-}
-function folder(nom: string, href: string) {
-    const a = document.createElement('a')
-    a.href = href;
-    a.className = "flex gap-1 py-2 px-2.5 hover:bg-black/10 font-medium"
-    a.innerHTML = `
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" 
-            stroke="currentColor" stroke-width="2" stroke-linecap="round" 
-            stroke-linejoin="round">
-            <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 
-            2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>
-        </svg>
-        <p>
-            ${ nom }
-        </p>
-    `
+// --- Breadcrumb -----------------------------------------------------------
 
-    main.appendChild(a)
+function buildBreadcrumb() {
+	breadcrumb.textContent = '';
+	const segments = pathSegments(location.pathname);
+
+	const root = document.createElement('a');
+	root.href = '/';
+	root.className = 'px-2 py-1.5 rounded-md hover:bg-black/10 active:bg-black/20 truncate max-w-28 sm:max-w-40 shrink-0';
+	root.textContent = 'root';
+	breadcrumb.appendChild(root);
+
+	segments.forEach((seg, i) => {
+		const sep = document.createElement('span');
+		sep.className = 'text-black/40 select-none shrink-0';
+		sep.textContent = '/';
+		breadcrumb.appendChild(sep);
+
+		const href = '/' + segments.slice(0, i + 1).map(encodeURIComponent).join('/');
+		const a = document.createElement('a');
+		a.href = href;
+		a.className =
+			'px-2 py-1.5 rounded-md hover:bg-black/10 active:bg-black/20 truncate max-w-36 sm:max-w-52 shrink-0 ' +
+			(i === segments.length - 1 ? 'font-bold' : '');
+		a.textContent = seg; // safe
+		breadcrumb.appendChild(a);
+	})
+
+	const last = segments.at(-1);
+	if (segments.length > 0 && last) {
+		document.title = `Explorer — ${last}`;
+	}
 }
 
-const url = location.pathname
-url
-    .split('/')
-    .filter(path => path.length > 0)
-    .map((path, i, array) => [path, '/' + array.slice(0, i + 1).join('/')])
-    .forEach(([nom, href]) => {
-        path(nom, href)
-    })
+// --- Listing --------------------------------------------------------------
 
+let allEntries: Entry[] = [];
 
-if(url.length > 1) {
-    document.title = `Explorer - ` + url
-        .split('/')
-        .filter(e => e.length > 0)
-        .at(-1) 
+function render(entries: Entry[]) {
+	rows.textContent = '';
+	if (entries.length === 0) {
+		status.textContent = allEntries.length === 0 ? 'This folder is empty.' : 'No matches.';
+		return
+	}
+	status.textContent = `${entries.length} item${entries.length === 1 ? '' : 's'}`;
+	const frag = document.createDocumentFragment();
+	for (const e of entries) frag.appendChild(buildRow(e));
+	rows.appendChild(frag);
 }
 
-const setup = async () => {
-    const response = await fetch('/_payload' + url, {
-        credentials: 'include'
-    })
-    if(!response.ok) return
-
-    const data = await response.json() as {
-        path: string,
-        files: [boolean, string][]
-    }
-
-    data.files.forEach(entity => {
-        const name = entity[1].split('/').filter(e => e.length > 0).at(-1)
-        const path = '/' + entity[1]
-        
-        if(entity[0]) file(name, path)
-        else folder(name, path)
-    })
+function applyFilter() {
+	const q = (filter?.value ?? '').trim().toLowerCase();
+	if (!q) {
+		render(allEntries);
+		return
+	}
+	render(allEntries.filter((e) => e.name.toLowerCase().includes(q)));
 }
 
-setup()
+async function load() {
+	status.textContent = 'Loading…';
+	rows.textContent = '';
+	// Skeleton rows for perceived performance.
+	for (let i = 0; i < 6; i++) {
+		const sk = document.createElement('div');
+		sk.className = 'skeleton h-10 rounded-lg bg-black/10 my-0.5';
+		rows.appendChild(sk);
+	}
+
+	try {
+		const base = location.pathname.endsWith('/') ? location.pathname.slice(0, -1) : location.pathname;
+		const res = await fetch('/_payload' + (base === '' ? '/' : base), {
+			credentials: 'include'
+		});
+		if (res.status === 401 || res.status === 403) {
+			location.href = '/login';
+			return
+		}
+		if (!res.ok) {
+			status.textContent = 'Could not load this folder.';
+			rows.textContent = '';
+			return
+		}
+		const data = (await res.json()) as Payload;
+		allEntries = data.files;
+		applyFilter();
+	} catch {
+		status.textContent = 'Network error.';
+		rows.textContent = '';
+	}
+}
+
+filter?.addEventListener('input', applyFilter);
+
+logoutBtn?.addEventListener('click', async () => {
+	await fetch('/logout', { method: 'POST', credentials: 'include' });
+	// After logout, "/" serves the login page — go to the homepage as asked.
+	location.href = '/';
+})
+
+buildBreadcrumb();
+load();
